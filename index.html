@@ -1,0 +1,662 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Image Editor for SFL ME</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        /* Styles for custom file input */
+        .custom-file-input::-webkit-file-upload-button {
+            visibility: hidden;
+        }
+        .custom-file-input::before {
+            content: 'Upload Image';
+            display: inline-block;
+            background: linear-gradient(to bottom, #d1d5db, #9ca3af);
+            border: 1px solid #6b7280;
+            border-radius: 0.5rem;
+            padding: 0.5rem 1rem;
+            outline: none;
+            white-space: nowrap;
+            -webkit-user-select: none;
+            cursor: pointer;
+            font-weight: 600;
+            color: #4b5563;
+        }
+        .custom-file-input:hover::before {
+            border-color: #374151;
+        }
+        .custom-file-input:active::before {
+            background: #e5e7eb;
+        }
+        .custom-file-input {
+            cursor: pointer;
+        }
+        /* Styles for gallery items */
+        .gallery-item-container {
+            position: relative;
+        }
+        .gallery-item {
+            cursor: pointer;
+            transition: transform 0.2s ease-in-out, box-shadow 0.2s ease-in-out;
+        }
+        .gallery-item:hover {
+            transform: scale(1.05);
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+        }
+        .gallery-item.selected {
+            border: 4px solid #4f46e5;
+            box-shadow: 0 0 0 4px #c7d2fe;
+            transform: scale(1.05);
+        }
+        .delete-btn {
+            position: absolute;
+            top: 8px;
+            right: 8px;
+            background-color: rgba(220, 38, 38, 0.8);
+            color: white;
+            padding: 0.25rem 0.5rem;
+            border-radius: 9999px;
+            cursor: pointer;
+            z-index: 10;
+            opacity: 0;
+            transition: opacity 0.2s;
+        }
+        .gallery-item-container:hover .delete-btn {
+            opacity: 1;
+        }
+        .delete-btn:hover {
+            background-color: rgba(220, 38, 38, 1);
+        }
+        .format-btn {
+            background-color: #f3f4f6;
+            color: #4b5563;
+            border: 1px solid #d1d5db;
+            transition: background-color 0.2s, transform 0.1s;
+        }
+        .format-btn.active {
+            background-color: #6366f1;
+            color: #ffffff;
+            border-color: #4f46e5;
+        }
+        .format-btn:hover {
+            background-color: #e5e7eb;
+        }
+        .format-btn.active:hover {
+            background-color: #4f46e5;
+        }
+        /* Modal styles */
+        .modal {
+            position: fixed;
+            z-index: 100;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            overflow: auto;
+            background-color: rgba(0, 0, 0, 0.6);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+        .modal-content {
+            background-color: #fff;
+            padding: 2rem;
+            border-radius: 1rem;
+            width: 90%;
+            max-width: 600px;
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.3);
+            position: relative;
+        }
+        .close-btn {
+            position: absolute;
+            top: 1rem;
+            right: 1rem;
+            font-size: 1.5rem;
+            font-weight: bold;
+            cursor: pointer;
+            color: #4b5563;
+        }
+    </style>
+</head>
+<body class="bg-gray-100 flex items-center justify-center min-h-screen p-4">
+    <div id="app-container" class="bg-white shadow-xl rounded-2xl p-6 md:p-8 w-full max-w-6xl flex flex-col gap-8">
+        <h1 class="text-3xl font-bold text-gray-800 text-center">Image Editor for SFL ME</h1>
+        
+        <!-- Gallery Section -->
+        <div id="gallery-section" class="space-y-4">
+            <h2 class="text-2xl font-bold text-gray-800">1. Choose a Template</h2>
+            <div id="gallery" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
+                <div id="loading-gallery" class="col-span-full flex justify-center items-center p-8 text-gray-500">
+                    <svg class="animate-spin h-5 w-5 mr-3 text-indigo-500" viewBox="0 0 24 24">
+                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                    </svg>
+                    Loading gallery...
+                </div>
+            </div>
+            <p id="gallery-message" class="text-center text-gray-500 hidden">No images available. Please ask the admin to upload some.</p>
+        </div>
+
+        <hr class="border-gray-200">
+
+        <!-- Admin Control Panel Section -->
+        <div id="admin-panel" class="space-y-4 hidden">
+            <h2 class="text-2xl font-bold text-gray-800">Admin Panel: Upload & Manage Templates</h2>
+            <p class="text-gray-600 text-sm">Upload up to 4 images for users to choose from. You can also delete existing images from the gallery.</p>
+            <input type="file" id="admin-upload" class="custom-file-input w-full" multiple accept="image/*">
+            <button id="upload-btn" class="w-full bg-blue-600 text-white font-semibold py-2 px-6 rounded-lg shadow-md hover:bg-blue-700 transition-colors duration-200" disabled>
+                Upload to Gallery
+            </button>
+        </div>
+        
+        <hr id="admin-divider" class="border-gray-200 hidden">
+
+        <!-- User Personalization Section -->
+        <div id="personalization-section" class="flex flex-col md:flex-row gap-8">
+            <div class="md:w-1/3 space-y-6">
+                <h2 class="text-2xl font-bold text-gray-800">2. Enter Your Details</h2>
+                <p class="text-gray-600 text-sm">Your details will be added to the banner below the image.</p>
+                <div class="space-y-4">
+                    <div class="relative">
+                        <input type="text" id="name-input" placeholder="Your Name" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 placeholder-gray-400">
+                    </div>
+                    <div class="relative">
+                        <input type="tel" id="phone-input" placeholder="Your Phone Number" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 placeholder-gray-400">
+                    </div>
+                </div>
+
+                <!-- Formatting Options -->
+                <div class="flex items-center gap-2">
+                    <p class="text-sm font-semibold text-gray-700">Formatting:</p>
+                    <button id="bold-btn" class="format-btn p-2 rounded-md shadow-sm">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-bold"><path d="M6 4h8a4 4 0 0 1 4 4 4 4 0 0 1-4 4H6z"/><path d="M6 12h9a4 4 0 0 1 4 4 4 4 0 0 1-4 4H6z"/></svg>
+                    </button>
+                    <button id="italic-btn" class="format-btn p-2 rounded-md shadow-sm">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-italic"><line x1="19" x2="10" y1="4" y2="4"/><line x1="14" x2="5" y1="20" y2="20"/><line x1="15" x2="9" y1="4" y2="20"/></svg>
+                    </button>
+                </div>
+
+                <!-- Action Buttons -->
+                <div class="flex flex-col space-y-4">
+                    <button id="download-btn" class="w-full bg-indigo-600 text-white font-semibold py-3 px-6 rounded-lg shadow-lg hover:bg-indigo-700 transition-colors duration-200" disabled>
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 inline-block mr-2" viewBox="0 0 20 20" fill="currentColor">
+                            <path fill-rule="evenodd" d="M3 17a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm3.293-7.707a1 1 0 011.414 0L9 11.586V4a1 1 0 112 0v7.586l1.293-1.293a1 1 0 111.414 1.414l-3 3a1 1 0 01-1.414 0l-3-3a1 1 0 010-1.414z" clip-rule="evenodd" />
+                        </svg>
+                        Download Image
+                    </button>
+                    <button id="check-entries-btn" class="w-full bg-gray-300 text-gray-800 font-semibold py-3 px-6 rounded-lg shadow-lg hover:bg-gray-400 transition-colors duration-200">
+                        Check Entries
+                    </button>
+                </div>
+                
+                <!-- Message Box -->
+                <div id="message-box" class="mt-4 p-4 text-sm rounded-lg text-green-700 bg-green-100 hidden"></div>
+            </div>
+
+            <!-- Canvas and Preview Section -->
+            <div class="md:w-2/3 flex flex-col items-center justify-center bg-gray-50 rounded-xl p-4 shadow-inner">
+                <div class="relative w-full rounded-lg overflow-hidden shadow-md">
+                    <canvas id="image-canvas" class="w-full h-auto block"></canvas>
+                    <div id="placeholder" class="absolute inset-0 flex items-center justify-center text-gray-400 text-center p-4">
+                        Please select an image from the gallery to get started.
+                    </div>
+                </div>
+                <p class="text-xs text-gray-500 mt-2 text-center">Preview of the personalized image</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal for displaying entries -->
+    <div id="entries-modal" class="modal hidden">
+        <div class="modal-content">
+            <span class="close-btn" id="close-modal-btn">&times;</span>
+            <h3 class="text-2xl font-bold text-gray-800 mb-4">Logged Entries</h3>
+            <div id="entries-list" class="space-y-2 max-h-96 overflow-y-auto">
+                <p class="text-gray-500 text-center">No entries found.</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Firebase SDKs -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, onSnapshot, collection, query, addDoc, serverTimestamp, getDocs, deleteDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        // Import Firebase Storage modules to handle large files
+        import { getStorage, ref, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-storage.js";
+
+        // Global variables for Firebase
+        let app;
+        let db;
+        let auth;
+        let storage; // Add storage variable
+        let userId;
+
+        // UI Elements
+        const adminPanel = document.getElementById('admin-panel');
+        const adminDivider = document.getElementById('admin-divider');
+        const adminUpload = document.getElementById('admin-upload');
+        const uploadBtn = document.getElementById('upload-btn');
+        const gallery = document.getElementById('gallery');
+        const loadingGallery = document.getElementById('loading-gallery');
+        const galleryMessage = document.getElementById('gallery-message');
+        const personalizationSection = document.getElementById('personalization-section');
+        const nameInput = document.getElementById('name-input');
+        const phoneInput = document.getElementById('phone-input');
+        const downloadBtn = document.getElementById('download-btn');
+        const checkEntriesBtn = document.getElementById('check-entries-btn');
+        const entriesModal = document.getElementById('entries-modal');
+        const closeModalBtn = document.getElementById('close-modal-btn');
+        const entriesList = document.getElementById('entries-list');
+        const canvas = document.getElementById('image-canvas');
+        const ctx = canvas.getContext('2d');
+        const placeholder = document.getElementById('placeholder');
+        const messageBox = document.getElementById('message-box');
+        const boldBtn = document.getElementById('bold-btn');
+        const italicBtn = document.getElementById('italic-btn');
+
+        // State variables
+        let originalImage = new Image();
+        let currentImageLoaded = false;
+        let selectedTemplateId = null;
+        const bannerHeight = 80;
+        let isBold = false;
+        let isItalic = false;
+
+        // Function to display a temporary message in a custom box
+        function showMessage(message, type = 'success') {
+            messageBox.textContent = message;
+            messageBox.className = `mt-4 p-4 text-sm rounded-lg ${type === 'success' ? 'text-green-700 bg-green-100' : 'text-red-700 bg-red-100'}`;
+            messageBox.style.display = 'block';
+            setTimeout(() => {
+                messageBox.style.display = 'none';
+            }, 3000);
+        }
+
+        // Initialize Firebase
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : {};
+
+        async function initFirebase() {
+            try {
+                if (Object.keys(firebaseConfig).length === 0) {
+                    console.error("Firebase config is not defined. The app will not be able to save data.");
+                    return;
+                }
+                app = initializeApp(firebaseConfig);
+                db = getFirestore(app);
+                auth = getAuth(app);
+                storage = getStorage(app); // Initialize Firebase Storage
+
+                const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+                if (initialAuthToken) {
+                    await signInWithCustomToken(auth, initialAuthToken);
+                } else {
+                    await signInAnonymously(auth);
+                }
+
+                onAuthStateChanged(auth, async (user) => {
+                    if (user) {
+                        userId = user.uid;
+                        console.log("User signed in with ID:", userId);
+                        // A more robust app would use a specific UID for the admin
+                        adminPanel.classList.remove('hidden');
+                        adminDivider.classList.remove('hidden');
+                        
+                        // Load templates from Firestore
+                        setupGalleryListener();
+                    } else {
+                        console.log("User is signed out.");
+                        // Handle case where user signs out
+                    }
+                });
+            } catch (error) {
+                console.error("Error during Firebase initialization or sign-in:", error);
+            }
+        }
+
+        // Function to render the gallery
+        function renderGallery(templates) {
+            gallery.innerHTML = '';
+            if (templates.length === 0) {
+                galleryMessage.classList.remove('hidden');
+                loadingGallery.classList.add('hidden');
+                return;
+            }
+            galleryMessage.classList.add('hidden');
+            loadingGallery.classList.add('hidden');
+            templates.forEach(template => {
+                const imgContainerWrapper = document.createElement('div');
+                imgContainerWrapper.className = `gallery-item-container relative`;
+
+                const imgContainer = document.createElement('div');
+                imgContainer.className = `gallery-item rounded-lg overflow-hidden shadow-md transition-all duration-200`;
+                imgContainer.dataset.id = template.id;
+
+                const img = document.createElement('img');
+                img.src = template.url; // Use the image URL from Cloud Storage
+                img.alt = template.name;
+                img.className = "w-full h-full object-cover";
+
+                imgContainer.appendChild(img);
+                imgContainerWrapper.appendChild(imgContainer);
+
+                // Add delete button for admin
+                const deleteBtn = document.createElement('button');
+                deleteBtn.className = 'delete-btn font-bold text-xs p-1 rounded-full flex items-center justify-center';
+                deleteBtn.innerHTML = `
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
+                        <path fill-rule="evenodd" d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.728-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v6a1 1 0 102 0V8a1 1 0 00-1-1z" clip-rule="evenodd" />
+                    </svg>
+                `;
+                deleteBtn.title = "Delete this image";
+                
+                deleteBtn.addEventListener('click', (event) => {
+                    event.stopPropagation(); // Prevent gallery item from being selected
+                    if (confirm("Are you sure you want to delete this image?")) {
+                        deleteImage(template.id, template.path); // Pass the storage path for deletion
+                    }
+                });
+
+                imgContainerWrapper.appendChild(deleteBtn);
+                gallery.appendChild(imgContainerWrapper);
+
+                imgContainer.addEventListener('click', () => {
+                    selectTemplate(template);
+                    document.querySelectorAll('.gallery-item').forEach(item => {
+                        item.classList.remove('selected');
+                    });
+                    imgContainer.classList.add('selected');
+                });
+            });
+        }
+        
+        // Function to delete an image from Firestore and Storage
+        async function deleteImage(docId, filePath) {
+            try {
+                // Delete from Firestore
+                const docRef = doc(db, `artifacts/${appId}/public/data/templates`, docId);
+                await deleteDoc(docRef);
+
+                // Delete from Cloud Storage
+                const imageRef = ref(storage, filePath);
+                await deleteObject(imageRef);
+                
+                showMessage("Image deleted successfully!");
+                
+                // Clear canvas if the deleted image was the selected one
+                if (selectedTemplateId === docId) {
+                    currentImageLoaded = false;
+                    placeholder.style.display = 'flex';
+                    downloadBtn.disabled = true;
+                    ctx.clearRect(0, 0, canvas.width, canvas.height);
+                    selectedTemplateId = null;
+                    nameInput.value = '';
+                    phoneInput.value = '';
+                }
+            } catch (error) {
+                console.error("Error deleting image:", error);
+                showMessage("Failed to delete image. Please try again.", 'error');
+            }
+        }
+
+        // Function to set up the real-time listener for the gallery
+        function setupGalleryListener() {
+            const templatesCollectionRef = collection(db, `artifacts/${appId}/public/data/templates`);
+            onSnapshot(templatesCollectionRef, (snapshot) => {
+                const templates = [];
+                snapshot.forEach(doc => {
+                    templates.push({ id: doc.id, ...doc.data() });
+                });
+                renderGallery(templates);
+            }, (error) => {
+                console.error("Error getting documents: ", error);
+                loadingGallery.classList.add('hidden');
+                galleryMessage.textContent = "Error loading gallery. Please try again later.";
+                galleryMessage.classList.remove('hidden');
+            });
+        }
+
+        // Function to handle template selection
+        function selectTemplate(template) {
+            selectedTemplateId = template.id;
+            originalImage = new Image();
+            originalImage.onload = () => {
+                const aspectRatio = originalImage.width / originalImage.height;
+                canvas.width = 800; // Fixed width for demonstration
+                canvas.height = (canvas.width / aspectRatio) + bannerHeight;
+                currentImageLoaded = true;
+                placeholder.style.display = 'none';
+                downloadBtn.disabled = false;
+                updateCanvas();
+            };
+            originalImage.src = template.url; // Use the image URL from Firestore
+        }
+
+        // Function to update the canvas with the image and text
+        function updateCanvas() {
+            if (!currentImageLoaded) return;
+
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.drawImage(originalImage, 0, 0, canvas.width, canvas.height - bannerHeight);
+
+            ctx.fillStyle = '#1e293b';
+            ctx.fillRect(0, canvas.height - bannerHeight, canvas.width, bannerHeight);
+
+            ctx.fillStyle = '#FFFFFF';
+            ctx.textAlign = 'center';
+            ctx.shadowColor = 'rgba(0, 0, 0, 0.4)';
+            ctx.shadowBlur = 2;
+            ctx.shadowOffsetX = 1;
+            ctx.shadowOffsetY = 1;
+
+            const nameText = nameInput.value.trim();
+            const phoneText = phoneInput.value.trim();
+
+            const fontSize = Math.max(canvas.width / 30, 16);
+            let fontStyle = '';
+            if (isBold) fontStyle += 'bold ';
+            if (isItalic) fontStyle += 'italic ';
+
+            ctx.font = `${fontStyle}${fontSize}px Inter, sans-serif`;
+
+            const textX = canvas.width / 2;
+
+            // Define the text for the two lines
+            const line1Text = "For enquiry please contact";
+            const line2Text = `${nameText}${phoneText ? `, ${phoneText}` : ''}`;
+            
+            // Calculate vertical position to center the two lines within the banner
+            const textHeight = fontSize * 1.2; // A little more than font size for line spacing
+            const centerY = canvas.height - bannerHeight / 2;
+            const line1Y = centerY - (textHeight / 2);
+            const line2Y = centerY + (textHeight / 2);
+
+            // Draw the text only if a name is present
+            if (nameText) {
+                ctx.fillText(line1Text, textX, line1Y);
+                ctx.fillText(line2Text, textX, line2Y);
+            }
+        }
+
+        // Function to save the user's entry to Firestore
+        async function saveEntry(name, phone) {
+            if (!name || !phone) return;
+            try {
+                // We're using a public collection for this demo to show all entries
+                // A more secure implementation would use a private collection for each user
+                const entriesCollectionRef = collection(db, `artifacts/${appId}/public/data/entries`);
+                await addDoc(entriesCollectionRef, {
+                    name: name,
+                    phone: phone,
+                    createdAt: serverTimestamp()
+                });
+            } catch (error) {
+                console.error("Error saving entry:", error);
+            }
+        }
+
+        // Function to display saved entries in a modal
+        async function displayEntries() {
+            entriesList.innerHTML = '<p class="text-gray-500 text-center">Loading entries...</p>';
+            try {
+                const entriesCollectionRef = collection(db, `artifacts/${appId}/public/data/entries`);
+                const querySnapshot = await getDocs(entriesCollectionRef);
+                
+                const entries = [];
+                querySnapshot.forEach(doc => {
+                    entries.push(doc.data());
+                });
+
+                if (entries.length === 0) {
+                    entriesList.innerHTML = '<p class="text-gray-500 text-center">No entries found.</p>';
+                    return;
+                }
+
+                entriesList.innerHTML = '';
+                entries.forEach(entry => {
+                    const entryItem = document.createElement('div');
+                    entryItem.className = 'bg-gray-100 p-4 rounded-lg shadow-sm';
+                    entryItem.innerHTML = `
+                        <p class="font-semibold">Name: <span class="font-normal">${entry.name}</span></p>
+                        <p class="font-semibold">Phone: <span class="font-normal">${entry.phone}</span></p>
+                    `;
+                    entriesList.appendChild(entryItem);
+                });
+            } catch (error) {
+                console.error("Error fetching entries:", error);
+                entriesList.innerHTML = '<p class="text-red-500 text-center">Failed to load entries.</p>';
+            }
+        }
+        
+        // Function to handle image uploads using Firebase Storage
+        async function uploadImages() {
+            const files = adminUpload.files;
+            if (files.length === 0) {
+                showMessage("Please select one or more images to upload.", 'error');
+                return;
+            }
+            if (files.length > 4) {
+                showMessage("You can only upload a maximum of 4 images at a time.", 'error');
+                return;
+            }
+
+            // Disable the button to prevent multiple uploads
+            uploadBtn.disabled = true;
+            uploadBtn.textContent = 'Uploading...';
+            
+            try {
+                for (const file of files) {
+                    // Create a unique file path in Cloud Storage
+                    const filePath = `artifacts/${appId}/public/images/${userId}/${Date.now()}-${file.name}`;
+                    const storageRef = ref(storage, filePath);
+
+                    // Upload the file to Cloud Storage
+                    await uploadBytes(storageRef, file);
+                    console.log("Image uploaded to Storage:", file.name);
+
+                    // Get the public download URL
+                    const downloadURL = await getDownloadURL(storageRef);
+
+                    // Save the URL and file path to Firestore
+                    const docRef = collection(db, `artifacts/${appId}/public/data/templates`);
+                    await addDoc(docRef, {
+                        name: file.name,
+                        url: downloadURL, // Store the URL instead of the base64 data
+                        path: filePath, // Store the path to be able to delete it later
+                        createdAt: serverTimestamp()
+                    });
+                    console.log("Image URL saved to Firestore:", file.name);
+                }
+                showMessage("Images uploaded successfully!");
+            } catch (error) {
+                console.error("Error uploading images:", error);
+                showMessage("Failed to upload images. Please try again.", 'error');
+            } finally {
+                // Re-enable the button and clear the input after uploads are initiated
+                setTimeout(() => {
+                    uploadBtn.disabled = false;
+                    uploadBtn.textContent = 'Upload to Gallery';
+                    adminUpload.value = ''; // Clear the file input
+                }, 1000);
+            }
+        }
+        
+        // Event listener for the download button
+        downloadBtn.addEventListener('click', async () => {
+            if (!currentImageLoaded) {
+                showMessage("Please select an image from the gallery first.", 'error');
+                return;
+            }
+
+            const name = nameInput.value.trim();
+            const phone = phoneInput.value.trim();
+
+            if (name && phone) {
+                await saveEntry(name, phone);
+            }
+            
+            updateCanvas();
+            const link = document.createElement('a');
+            link.download = `sflme-image-${name || 'personalized'}.png`;
+            link.href = canvas.toDataURL('image/png');
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            
+            showMessage("Image downloaded successfully!");
+        });
+
+        // Handle Check Entries button click
+        checkEntriesBtn.addEventListener('click', () => {
+            entriesModal.classList.remove('hidden');
+            displayEntries();
+        });
+
+        // Handle close modal button click
+        closeModalBtn.addEventListener('click', () => {
+            entriesModal.classList.add('hidden');
+        });
+
+        // Close modal when clicking outside
+        window.onclick = function(event) {
+            if (event.target == entriesModal) {
+                entriesModal.classList.add('hidden');
+            }
+        };
+
+        // Event listeners for text input to update the canvas in real-time
+        nameInput.addEventListener('input', updateCanvas);
+        phoneInput.addEventListener('input', updateCanvas);
+        adminUpload.addEventListener('change', () => {
+             uploadBtn.disabled = adminUpload.files.length === 0;
+        });
+        
+        // Add click listener to the upload button
+        uploadBtn.addEventListener('click', uploadImages);
+
+        // Event listeners for formatting buttons
+        boldBtn.addEventListener('click', () => {
+            isBold = !isBold;
+            boldBtn.classList.toggle('active', isBold);
+            updateCanvas();
+        });
+
+        italicBtn.addEventListener('click', () => {
+            isItalic = !isItalic;
+            italicBtn.classList.toggle('active', isItalic);
+            updateCanvas();
+        });
+        
+        window.onload = initFirebase;
+        window.addEventListener('resize', updateCanvas);
+    </script>
+</body>
+</html>
